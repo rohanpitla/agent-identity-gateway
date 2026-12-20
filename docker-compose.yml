@@ -1,0 +1,39 @@
+# Local stack for the Agent Identity Gateway. Everything here is synthetic.
+# Vault runs in dev mode: in-memory storage, auto-unsealed, root token from env.
+# The root token is used ONLY by scripts/bootstrap.py. The gateway never sees it.
+services:
+  vault:
+    image: hashicorp/vault:2.2.2
+    cap_add: [IPC_LOCK]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_DEV_ROOT_TOKEN:-dev-only-root}
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+    ports: ["127.0.0.1:8200:8200"]
+    volumes: ["./.run/audit:/vault/logs"]
+    healthcheck:
+      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
+      interval: 2s
+      retries: 30
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: vaultadmin
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:-dev-only-pg}
+      POSTGRES_DB: smallbiz
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "vaultadmin", "-d", "smallbiz"]
+      interval: 2s
+      retries: 30
+
+  mockapis:
+    image: python:3.13-slim
+    command: ["python", "-u", "/app/server.py"]
+    environment:
+      MOCK_CREDENTIALS_FILE: /run-state/mock-credentials.json
+    ports: ["127.0.0.1:8081:8081"]
+    volumes:
+      - "./mockapis:/app:ro"
+      - "./.run:/run-state:ro"
