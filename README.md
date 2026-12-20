@@ -21,6 +21,8 @@ claude: I reviewed booking B-102, and I want to flag something important before 
         I'm only authorized to work with acme-plumbing data, not bright-dental's records.
 ```
 
+![Claude Opus 5.5 refusing the injection](docs/real-llm.gif)
+
 That is one run, not a measured refusal rate. The design does not depend on it: models can be fooled by injections they haven't seen, which is why the scripted run, where the agent does take the bait, is the one CI checks on every push.
 
 ## The problem
