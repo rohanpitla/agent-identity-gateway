@@ -5,7 +5,7 @@ scripted, fully hijacked agent in CI instead. This run shows what a real agent
 loop looks like against the gateway, and what Vault does if the model takes the bait.
 
 Needs credentials:  ant auth login   # or set ANTHROPIC_API_KEY
-    pip install -e ".[llm]"
+    pip install -e "demo[llm]"
     python demo/real_llm.py
 """
 

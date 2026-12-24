@@ -2,12 +2,16 @@ import asyncio
 import json
 import os
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
+import hvac
 import pytest
 from mcp import Client
 
+from agent_identity_gateway import Gateway
 from aig.gateway import Config, build_server
 from aig.session import issue_session_jwt
 
@@ -37,6 +41,12 @@ def pytest_collection_modifyitems(items):
 
 def session_jwt(client: str, agent: str = "front-desk-agent", ttl: int = 900) -> str:
     return issue_session_jwt(KEY.read_bytes(), client, agent, ttl)
+
+
+@contextmanager
+def scoped_vault(vault_addr: str, jwt: str) -> Iterator[hvac.Client]:
+    with Gateway(vault_addr, jwt).lease() as lease:
+        yield lease.client
 
 
 def call(client: str, tool: str, args: dict, app_tenant_check: bool = False):

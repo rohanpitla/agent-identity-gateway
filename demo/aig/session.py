@@ -5,13 +5,13 @@ The gateway receives it at launch, outside the model's context. The model
 never sees it and cannot change it.
 """
 
-import time
-import uuid
 from dataclasses import dataclass
 
 import jwt
 
-AUDIENCE = "agent-identity-gateway"
+from agent_identity_gateway import operator
+
+AUDIENCE = operator.DEFAULT_AUDIENCE
 ISSUER = "https://operator.example.internal"
 
 
@@ -23,19 +23,7 @@ class SessionClaims:
 
 
 def issue_session_jwt(private_key_pem: bytes, client: str, agent: str, ttl_s: int = 900) -> str:
-    now = int(time.time())
-    claims = {
-        "iss": ISSUER,
-        "aud": AUDIENCE,
-        "sub": f"agent/{agent}/client/{client}",
-        "client": client,
-        "agent": agent,
-        "jti": uuid.uuid4().hex,
-        "iat": now,
-        "nbf": now,
-        "exp": now + ttl_s,
-    }
-    return jwt.encode(claims, private_key_pem, algorithm="RS256")
+    return operator.issue_session_jwt(private_key_pem, client=client, agent=agent, issuer=ISSUER, ttl_s=ttl_s)
 
 
 def read_claims(session_jwt: str) -> SessionClaims:

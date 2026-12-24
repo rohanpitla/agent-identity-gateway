@@ -1,4 +1,4 @@
-.PHONY: up bootstrap test unit demo down lint
+.PHONY: install up bootstrap test unit demo down lint
 
 up:
 	mkdir -p .run/audit && chmod 777 .run/audit
@@ -7,8 +7,11 @@ up:
 bootstrap:
 	python scripts/bootstrap.py
 
+install:
+	pip install -e ".[operator]" -e "demo[dev]"
+
 unit:
-	pytest -q tests/test_unit.py
+	pytest -q tests/test_unit.py tests/package
 
 test:
 	pytest -q

@@ -7,11 +7,11 @@ import time
 import hvac
 import jwt as pyjwt
 import pytest
-from conftest import VAULT, call, dynamic_pg_users, session_jwt
+from conftest import VAULT, call, dynamic_pg_users, scoped_vault, session_jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from aig.broker import AccessDenied, scoped_vault
+from agent_identity_gateway import AccessDenied
 from aig.session import issue_session_jwt
 
 pytestmark = pytest.mark.integration
