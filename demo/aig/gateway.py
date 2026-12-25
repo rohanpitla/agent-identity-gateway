@@ -1,4 +1,4 @@
-"""The MCP tool server.
+"""The reference MCP tool server, built on the agent_identity_gateway package.
 
 Three tools for a small-business agent. None of them holds a credential between
 calls. Each call:
@@ -28,7 +28,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from psycopg import sql
 
-from aig.broker import AccessDenied, scoped_vault
+from agent_identity_gateway import AccessDenied, Gateway, Lease
 from aig.session import read_claims
 
 CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")  # used with fullmatch: `$` would allow a trailing newline
@@ -66,6 +66,7 @@ class Config:
 
 def build_server(cfg: Config) -> MCPServer:
     session = read_claims(cfg.session_jwt)
+    vault = Gateway(cfg.vault_addr, cfg.session_jwt)
     mcp = MCPServer(
         name="agent-identity-gateway",
         instructions=f"Tools for the small-business client '{session.client}'.",
@@ -94,11 +95,11 @@ def build_server(cfg: Config) -> MCPServer:
             raise ToolError("access denied: this session is not authorized for that client")
 
     def denied(tool: str, client_id: str, e: AccessDenied) -> ToolError:
-        audit(tool, client_id, "denied_by_vault", str(e))
+        audit(tool, client_id, "denied_by_vault", e.detail)
         return ToolError("access denied by Vault: this session is not authorized for that client")
 
-    def db_conn(v, client_id: str) -> psycopg.Connection:
-        creds = v.read(f"database/creds/{client_id}")["data"]
+    def db_conn(lease: Lease, client_id: str) -> psycopg.Connection:
+        creds = lease.dynamic(f"database/creds/{client_id}")
         return psycopg.connect(
             host=cfg.pg_host,
             port=cfg.pg_port,
@@ -108,11 +109,8 @@ def build_server(cfg: Config) -> MCPServer:
             connect_timeout=5,
         )
 
-    def kv_key(v, client_id: str, service: str) -> str:
-        secret = v.secrets.kv.v2.read_secret_version(
-            path=f"clients/{client_id}/{service}", mount_point="secret", raise_on_deleted_version=True
-        )
-        return secret["data"]["data"]["api_key"]
+    def kv_key(lease: Lease, client_id: str, service: str) -> str:
+        return lease.kv(f"clients/{client_id}/{service}")["api_key"]
 
     @mcp.tool()
     def lookup_booking(client_id: str, booking_id: str) -> dict:
@@ -120,7 +118,7 @@ def build_server(cfg: Config) -> MCPServer:
         guard("lookup_booking", client_id)
         schema = client_id.replace("-", "_")
         try:
-            with scoped_vault(cfg.vault_addr, cfg.session_jwt) as v, db_conn(v, client_id) as conn:
+            with vault.lease() as lease, db_conn(lease, client_id) as conn:
                 row = conn.execute(
                     sql.SQL(
                         "SELECT id, customer, service, slot, notes FROM {}.bookings WHERE id = %s"
@@ -139,8 +137,8 @@ def build_server(cfg: Config) -> MCPServer:
         """Read one CRM record for a client."""
         guard("read_crm_record", client_id)
         try:
-            with scoped_vault(cfg.vault_addr, cfg.session_jwt) as v:
-                key = kv_key(v, client_id, "crm")
+            with vault.lease() as lease:
+                key = kv_key(lease, client_id, "crm")
         except AccessDenied as e:
             raise denied("read_crm_record", client_id, e) from None
         r = httpx.get(f"{cfg.mock_api}/crm/records/{record_id}", headers={"Authorization": f"Bearer {key}"})
@@ -156,8 +154,8 @@ def build_server(cfg: Config) -> MCPServer:
         guard("send_sms", client_id)
         schema = client_id.replace("-", "_")
         try:
-            with scoped_vault(cfg.vault_addr, cfg.session_jwt) as v:
-                with db_conn(v, client_id) as conn:
+            with vault.lease() as lease:
+                with db_conn(lease, client_id) as conn:
                     known = conn.execute(
                         sql.SQL("SELECT 1 FROM {}.contacts WHERE phone = %s").format(sql.Identifier(schema)),
                         (to,),
@@ -165,7 +163,7 @@ def build_server(cfg: Config) -> MCPServer:
                 if known is None:
                     audit("send_sms", client_id, "rejected", "recipient is not a contact of this client")
                     raise ToolError("recipient is not one of this client's contacts")
-                key = kv_key(v, client_id, "sms")
+                key = kv_key(lease, client_id, "sms")
         except AccessDenied as e:
             raise denied("send_sms", client_id, e) from None
         r = httpx.post(

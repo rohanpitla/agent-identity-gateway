@@ -6,9 +6,7 @@ import itertools
 import hvac
 import psycopg
 import pytest
-from conftest import CLIENTS, VAULT, call, clear_outbox, outbox, session_jwt
-
-from aig.broker import scoped_vault
+from conftest import CLIENTS, VAULT, call, clear_outbox, outbox, scoped_vault, session_jwt
 
 pytestmark = pytest.mark.integration
 

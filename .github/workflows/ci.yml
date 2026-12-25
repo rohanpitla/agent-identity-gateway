@@ -14,9 +14,31 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - run: pip install -e ".[dev]"
+      - run: make install
       - run: make lint
       - run: make unit
+
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { python: "3.10", framework: "mcp<2" }
+          - { python: "3.12", framework: "mcp<2" }
+          - { python: "3.13", framework: "fastmcp>=4" }
+          - { python: "3.14", framework: "mcp>=2" }
+    name: package (${{ matrix.python }}, ${{ matrix.framework }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - run: pip install build
+      - run: python -m build
+      - name: Test the built wheel, not the source tree
+        run: |
+          pip install "$(ls dist/*.whl)[operator]" "${{ matrix.framework }}" pytest
+          pytest -q tests/package --confcutdir=tests/package
 
   vault-integration:
     runs-on: ubuntu-latest
@@ -24,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - run: pip install -e ".[dev]"
+      - run: make install
       - run: make up
       - run: make bootstrap
       - run: pytest -q -m integration
